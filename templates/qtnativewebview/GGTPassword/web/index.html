@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebView Bridge Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: #4a5568;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            background: #f7fafc;
+        }
+        
+        .section h3 {
+            color: #2d3748;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 15px;
+        }
+        
+        button {
+            background: #4299e1;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.2s;
+        }
+        
+        button:hover {
+            background: #3182ce;
+        }
+        
+        button:active {
+            transform: translateY(1px);
+        }
+        
+        .success {
+            background: #48bb78;
+        }
+        
+        .success:hover {
+            background: #38a169;
+        }
+        
+        .warning {
+            background: #ed8936;
+        }
+        
+        .warning:hover {
+            background: #dd6b20;
+        }
+        
+        input, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #cbd5e0;
+            border-radius: 4px;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        
+        textarea {
+            height: 100px;
+            resize: vertical;
+        }
+        
+        .log {
+            background: #1a202c;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 6px;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+        
+        .status {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .status.connected {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+        
+        .status.disconnected {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        /* 响应弹窗样式 */
+        .modal-overlay {
+            position: fixed;
+            /* 兼容老旧/定制 WebView：部分机型不支持 inset */
+            inset: 0;
+            top: 0; right: 0; bottom: 0; left: 0;
+            background: rgba(0, 0, 0, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        .modal-container {
+            width: min(800px, 92vw);
+            max-height: 80vh;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 18px;
+            background: #2d3748;
+            color: #ffffff;
+        }
+        .modal-title {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .modal-close-btn {
+            border: none;
+            background: transparent;
+            color: #ffffff;
+            font-size: 20px;
+            cursor: pointer;
+            line-height: 1;
+            padding: 4px 8px;
+        }
+        .modal-body {
+            padding: 16px 18px;
+            background: #f8fafc;
+        }
+        .modal-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+        .badge-success { background: #c6f6d5; color: #22543d; }
+        .badge-failure { background: #fed7d7; color: #742a2a; }
+        .modal-json {
+            background: #1a202c;
+            color: #e2e8f0;
+            padding: 12px;
+            border-radius: 8px;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 12px;
+            max-height: 42vh;
+            overflow: auto;
+            white-space: pre-wrap;
+        }
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            padding: 12px 18px 16px;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+        }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌉 WebView Bridge Demo</h1>
+            <p>跨平台WebView通信测试页面</p>
+            <div style="margin-top: 10px;">
+                状态: <span id="status" class="status disconnected">未连接</span>
+            </div>
+        </div>
+        
+        <div class="content">
+            <!-- 基础通信测试 -->
+            <div class="section">
+                <h3>📡 基础通信测试</h3>
+                <div class="button-group">
+                    <button onclick="testConnection()">测试连接</button>
+                    <button onclick="sendPing()" class="success">发送Ping</button>
+                    <button onclick="getSystemInfo()">获取系统信息</button>
+                </div>
+            </div>
+            
+            <!-- 自定义消息 -->
+            <div class="section">
+                <h3>✉️ 自定义消息</h3>
+                <input type="text" id="methodInput" placeholder="方法名 (例如: getUserData)" value="testMethod">
+                <textarea id="paramsInput" placeholder="参数 (JSON格式)">{"key": "value", "number": 123}</textarea>
+                <div class="button-group">
+                    <button onclick="sendCustomMessage()">发送自定义消息</button>
+                    <button onclick="clearInputs()" class="warning">清空输入</button>
+                </div>
+            </div>
+            
+            <!-- 数据操作测试 -->
+            <div class="section">
+                <h3>💾 数据操作测试</h3>
+                <div class="button-group">
+                    <button onclick="saveData()">保存数据</button>
+                    <button onclick="loadData()">加载数据</button>
+                    <button onclick="deleteData()" class="warning">删除数据</button>
+                </div>
+            </div>
+            
+            <!-- 消息日志 -->
+            <div class="section">
+                <h3>📋 消息日志</h3>
+                <div class="button-group">
+                    <button onclick="clearLog()" class="warning">清空日志</button>
+                </div>
+                <div id="messageLog" class="log">等待消息...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 响应弹窗 -->
+    <div id="responseOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="responseTitle">
+        <div class="modal-container">
+            <div class="modal-header">
+                <div class="modal-title" id="responseTitle">响应结果</div>
+                <button id="responseCloseBtn" class="modal-close-btn" aria-label="关闭">×</button>
+            </div>
+            <div class="modal-body">
+                <div id="responseBadge" class="modal-badge">状态</div>
+                <div style="margin: 8px 0 14px; color:#4a5568; font-size:13px;">
+                    方法：<span id="responseMethod">—</span>
+                </div>
+                <pre id="responseJson" class="modal-json">{}</pre>
+            </div>
+            <div class="modal-actions">
+                <button id="copyResponseBtn" class="success">复制 JSON</button>
+                <button id="closeResponseBtn" class="warning">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+/**
+ * WebView Bridge JavaScript 客户端
+ * 提供与原生应用通信的接口
+ */
+
+class WebViewBridgeClient {
+    constructor() {
+        this.isConnected = false;
+        this.messageId = 0;
+        this.pendingCallbacks = new Map();
+        
+        // 自定义撤销栈系统
+        this.undoStack = [];
+        this.redoStack = [];
+        this.maxUndoStackSize = 50; // 最大撤销步数
+        this.isPerformingUndoRedo = false; // 防止在撤销/重做时记录状态
+        
+        // 输入法组合状态跟踪
+        this.isComposing = false;
+        this.compositionElements = new Set();
+        
+        // 连续输入状态跟踪
+        this.isTyping = false;
+        this.typingTimer = null;
+        this.typingDelay = 1000; // 1秒内的连续输入视为一个操作
+        this.lastInputElement = null; // 正在组合的元素集合
+        
+        this.init();
+    }
+
+    isEditableElement(element) {
+        if (!element) return false;
+        
+        const tagName = element.tagName.toLowerCase();
+        return (tagName === 'input' && element.type === 'text') || 
+               tagName === 'textarea' || 
+               element.contentEditable === 'true';
+    }
+    
+    init() {
+        // 检测平台并设置相应的通信方式
+        this.detectPlatform();
+        
+        // 设置消息接收处理器
+        if (window.NativeBridge) {
+            window.NativeBridge.onMessage(this.handleNativeMessage.bind(this));
+            this.updateConnectionStatus(true);
+        } else {
+            // 等待NativeBridge准备就绪
+            this.waitForBridge();
+        }
+        
+        // 设置键盘事件监听器
+        this.setupKeyboardEventListeners();
+
+        // 设置响应弹窗 UI
+        this.setupResponseModal();
+        
+        // 页面加载完成后发送准备就绪消息
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                this.sendMessage('pageReady', { url: window.location.href });
+            });
+        } else {
+            this.sendMessage('pageReady', { url: window.location.href });
+        }
+    }
+    
+    detectPlatform() {
+        const userAgent = navigator.userAgent;
+        let platform = 'unknown';
+        
+        if (/iPhone|iPad|iPod/.test(userAgent)) {
+            platform = 'iOS';
+        } else if (/Macintosh/.test(userAgent)) {
+            platform = 'macOS';
+        } else if (/Android/.test(userAgent)) {
+            platform = 'Android';
+        } else if (/Windows/.test(userAgent)) {
+            platform = 'Windows';
+        }
+        
+        this.platform = platform;
+        this.log(`检测到平台: ${platform}`);
+    }
+    
+    waitForBridge() {
+        let attempts = 0;
+        const maxAttempts = 50; // 5秒超时
+        
+        const checkBridge = () => {
+            if (window.NativeBridge) {
+                window.NativeBridge.onMessage(this.handleNativeMessage.bind(this));
+                this.updateConnectionStatus(true);
+                this.log('桥接连接已建立');
+            } else if (attempts < maxAttempts) {
+                attempts++;
+                setTimeout(checkBridge, 100);
+            } else {
+                this.log('桥接连接超时', 'error');
+                this.updateConnectionStatus(false);
+            }
+        };
+        
+        checkBridge();
+    }
+    
+    sendMessage(method, params = {}, callback = null) {
+        if (!window.NativeBridge) {
+            this.log(`发送消息失败: 桥接未准备就绪 - ${method}`, 'error');
+            return;
+        }
+        
+        const messageId = ++this.messageId;
+        const message = {
+            id: messageId,
+            method: method,
+            params: params,
+            timestamp: Date.now()
+        };
+        
+        if (callback) {
+            this.pendingCallbacks.set(messageId, callback);
+        }
+        
+        try {
+            window.NativeBridge.sendMessage(method, params);
+            this.log(`发送消息: ${method}`, 'sent', message);
+        } catch (error) {
+            this.log(`发送消息失败: ${error.message}`, 'error');
+        }
+    }
+    
+    handleNativeMessage(message) {
+        try {
+            const data = typeof message === 'string' ? JSON.parse(message) : message;
+            this.log(`接收消息: ${data.method}`, 'received', data);
+            
+            // 处理响应消息（统一弹窗展示）
+            if (data.method === 'response') {
+                const payload = data.params || data.data || {};
+                this.showResponseModal(payload);
+                return;
+            }
+            
+            // 处理特定消息类型
+            switch (data.method) {
+                case 'bridgeReady':
+                    this.updateConnectionStatus(true);
+                    break;
+                case 'dataChanged':
+                    this.handleDataChanged(data.params);
+                    break;
+                case 'statusChanged':
+                    this.handleStatusChanged(data.params);
+                    break;
+                default:
+                    this.handleCustomMessage(data);
+            }
+        } catch (error) {
+            this.log(`处理消息失败: ${error.message}`, 'error');
+        }
+    }
+
+    setupResponseModal() {
+        this._modal = {
+            overlay: document.getElementById('responseOverlay'),
+            closeBtn: document.getElementById('responseCloseBtn'),
+            closeBtn2: document.getElementById('closeResponseBtn'),
+            copyBtn: document.getElementById('copyResponseBtn'),
+            badge: document.getElementById('responseBadge'),
+            method: document.getElementById('responseMethod'),
+            json: document.getElementById('responseJson')
+        };
+
+        const hide = () => this.hideResponseModal();
+        if (this._modal.closeBtn) this._modal.closeBtn.addEventListener('click', hide);
+        if (this._modal.closeBtn2) this._modal.closeBtn2.addEventListener('click', hide);
+        if (this._modal.overlay) this._modal.overlay.addEventListener('click', (e) => { if (e.target === this._modal.overlay) hide(); });
+        if (this._modal.copyBtn) this._modal.copyBtn.addEventListener('click', () => {
+            const text = this._modal.json?.textContent || '';
+            this.copyTextToClipboard(text);
+        });
+    }
+
+    showResponseModal(payload) {
+        const overlay = this._modal?.overlay;
+        if (!overlay) {
+            alert(`响应: ${JSON.stringify(payload, null, 2)}`);
+            return;
+        }
+
+        const method = payload.method || '—';
+        const success = !!payload.success;
+        const data = payload.data ?? {};
+        const error = payload.error;
+
+        // 状态徽章
+        if (this._modal.badge) {
+            this._modal.badge.textContent = success ? '成功' : '失败';
+            this._modal.badge.className = `modal-badge ${success ? 'badge-success' : 'badge-failure'}`;
+        }
+        if (this._modal.method) {
+            this._modal.method.textContent = method;
+        }
+        if (this._modal.json) {
+            const showObj = success ? data : { error, data };
+            this._modal.json.textContent = JSON.stringify(showObj, null, 2);
+        }
+
+        overlay.classList.remove('hidden');
+        // 兼容部分 Android WebView 在 class 切换上不刷新布局的问题
+        overlay.style.display = 'flex';
+    }
+
+    hideResponseModal() {
+        const overlay = this._modal?.overlay;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.style.display = 'none';
+        }
+    }
+
+    copyTextToClipboard(text) {
+        // 先尝试现代 Clipboard API（安全上下文 + 用户手势）
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(text)
+                    .then(() => this.log('已复制响应 JSON 到剪贴板', 'info'))
+                    .catch(err => this.log(`复制失败: ${err?.message || err}`, 'error'));
+                return;
+            }
+        } catch (e) {
+            // 回退到 execCommand
+        }
+
+        // 兼容回退：使用隐藏 textarea + document.execCommand('copy')
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.top = '0';
+            ta.style.left = '-1000px';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            const ok = document.execCommand && document.execCommand('copy');
+            document.body.removeChild(ta);
+            if (ok) {
+                this.log('已复制响应 JSON 到剪贴板', 'info');
+            } else {
+                this.log('复制失败：环境不支持复制命令', 'error');
+            }
+        } catch (err) {
+            this.log(`复制失败: ${err?.message || err}`, 'error');
+        }
+    }
+    
+    handleDataChanged(data) {
+        this.log('数据已更改', 'info', data);
+    }
+    
+    handleStatusChanged(data) {
+        this.log(`状态已更改: ${data.status}`, 'info');
+    }
+    
+    handleCustomMessage(data) {
+        this.log(`自定义消息: ${data.method}`, 'info', data);
+    }
+    
+    updateConnectionStatus(connected) {
+        this.isConnected = connected;
+        const statusElement = document.getElementById('status');
+        if (statusElement) {
+            statusElement.textContent = connected ? '已连接' : '未连接';
+            statusElement.className = `status ${connected ? 'connected' : 'disconnected'}`;
+        }
+    }
+    
+    log(message, type = 'info', data = null) {
+        const timestamp = new Date().toLocaleTimeString();
+        const logElement = document.getElementById('messageLog');
+        
+        if (logElement) {
+            const logEntry = `[${timestamp}] ${message}`;
+            const fullEntry = data ? `${logEntry}\n${JSON.stringify(data, null, 2)}` : logEntry;
+            
+            logElement.textContent += fullEntry + '\n\n';
+            logElement.scrollTop = logElement.scrollHeight;
+        }
+        
+        // 同时输出到控制台
+        console.log(`[WebViewBridge] ${message}`, data || '');
+    }
+    
+    clearLog() {
+        const logElement = document.getElementById('messageLog');
+        if (logElement) {
+            logElement.textContent = '';
+        }
+    }
+    
+    setupKeyboardEventListeners() {
+        // 监听键盘事件
+        document.addEventListener('keydown', this.handleKeyboardEvent.bind(this), true);
+        document.addEventListener('keyup', this.handleKeyboardEvent.bind(this), true);
+        
+        // 确保页面可以接收键盘事件
+        if (document.body) {
+            document.body.setAttribute('tabindex', '0');
+        }
+        
+        // 监听输入事件以自动保存撤销状态
+        this.setupUndoRedoListeners();
+        
+        this.log('键盘事件监听器已设置', 'info');
+    }
+
+    setupUndoRedoListeners() {
+        // 监听所有可能的编辑事件
+        const events = ['input', 'paste', 'cut', 'keydown', 'compositionstart', 'compositionupdate', 'compositionend'];
+        
+        events.forEach(eventType => {
+            document.addEventListener(eventType, (event) => {
+                const element = event.target;
+                
+                // 只处理可编辑元素
+                if (!this.isEditableElement(element)) {
+                    return;
+                }
+                
+                // 处理输入法组合事件
+                if (eventType === 'compositionstart') {
+                    this.isComposing = true;
+                    this.compositionElements.add(element);
+                    // 在组合开始前保存状态
+                    this.saveStateBeforeEdit(element);
+                    return;
+                } else if (eventType === 'compositionupdate') {
+                    // 组合过程中不保存状态
+                    return;
+                } else if (eventType === 'compositionend') {
+                    this.isComposing = false;
+                    this.compositionElements.delete(element);
+                    // 组合结束后保存最终状态
+                    setTimeout(() => this.saveStateAfterEdit(element), 10);
+                    return;
+                }
+                
+                // 如果正在进行输入法组合，跳过其他事件处理
+                if (this.isComposing && this.compositionElements.has(element)) {
+                    return;
+                }
+                
+                if (eventType === 'keydown') {
+                    // 对于可能导致内容变化的按键，处理连续输入
+                    if (this.isContentChangingKey(event)) {
+                        this.handleTypingInput(element);
+                    }
+                } else if (eventType === 'input') {
+                    // input 事件在内容已经改变后触发
+                    this.handleTypingInput(element);
+                } else if (eventType === 'paste' || eventType === 'cut') {
+                    // 粘贴和剪切操作
+                    this.saveStateBeforeEdit(element);
+                    setTimeout(() => this.saveStateAfterEdit(element), 10);
+                }
+            }, true); // 使用捕获阶段
+        });
+    }
+
+    handleTypingInput(element) {
+        if (this.isPerformingUndoRedo || !element) {
+            return;
+        }
+
+        // 如果是新的输入元素或者停止输入超过延迟时间，保存状态
+        if (this.lastInputElement !== element || !this.isTyping) {
+            this.saveStateBeforeEdit(element);
+            this.lastInputElement = element;
+        }
+
+        // 标记为正在输入
+        this.isTyping = true;
+
+        // 清除之前的定时器
+        if (this.typingTimer) {
+            clearTimeout(this.typingTimer);
+        }
+
+        // 设置新的定时器，在停止输入后保存状态
+        this.typingTimer = setTimeout(() => {
+            this.isTyping = false;
+            this.saveStateAfterEdit(element);
+            this.lastInputElement = null;
+        }, this.typingDelay);
+    }
+
+    isContentChangingKey(event) {
+        // 排除修饰键和导航键
+        const key = event.key;
+        const isModifierKey = event.ctrlKey || event.metaKey || event.altKey;
+        
+        // Cmd+Z 和 Cmd+Shift+Z 不应该触发状态保存
+        if (isModifierKey && (key === 'z' || key === 'Z')) {
+            return false;
+        }
+        
+        // 其他修饰键组合（如 Cmd+C, Cmd+V 等）也不触发
+        if (isModifierKey) {
+            return false;
+        }
+        
+        // 导航键不触发状态保存
+        const navigationKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
+        if (navigationKeys.includes(key)) {
+            return false;
+        }
+        
+        // 功能键不触发状态保存
+        if (key.startsWith('F') && key.length > 1) {
+            return false;
+        }
+        
+        // 其他特殊键
+        const specialKeys = ['Tab', 'Escape', 'CapsLock', 'Shift', 'Control', 'Alt', 'Meta'];
+        if (specialKeys.includes(key)) {
+            return false;
+        }
+        
+        return true;
+    }
+    
+    handleKeyboardEvent(event) {
+        // 检查是否是我们关心的快捷键组合
+        const isCmdOrCtrl = event.metaKey || event.ctrlKey;
+        
+        if (!isCmdOrCtrl) {
+            return; // 不是Cmd/Ctrl组合键，忽略
+        }
+        
+        const key = event.key.toLowerCase();
+        // 只处理撤销和重做，其他快捷键让 WebView 原生处理
+        const supportedKeys = ['z'];
+        
+        if (!supportedKeys.includes(key)) {
+            return; // 不是撤销/重做键，让 WebView 原生处理
+        }
+        
+        // 调用快捷键处理
+        this.handleShortcut(event);
+        
+        // 记录键盘事件
+        const eventInfo = {
+            type: event.type,
+            key: event.key,
+            code: event.code,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            shiftKey: event.shiftKey,
+            metaKey: event.metaKey,
+            target: event.target ? event.target.tagName : 'unknown'
+        };
+        
+        this.log(`键盘事件: ${event.type} - ${event.key}`, 'keyboard', eventInfo);
+    }
+    
+    handleShortcut(event) {
+        const key = event.key.toLowerCase();
+        const isShift = event.shiftKey;
+        const isMeta = event.metaKey;
+        const isCtrl = event.ctrlKey;
+        
+        // 在macOS上使用Cmd键，其他平台使用Ctrl键
+        const isModifierPressed = (this.platform === 'macOS' && isMeta) || 
+                                 (this.platform !== 'macOS' && isCtrl);
+        
+        if (!isModifierPressed) {
+            return;
+        }
+        
+        let action = '';
+        
+        // 只处理撤销和重做
+        switch (key) {
+            case 'z':
+                action = isShift ? 'redo' : 'undo';
+                break;
+            default:
+                return;
+        }
+        
+        if (action) {
+            this.executeShortcutAction(action, event);
+        }
+    }
+    
+    executeShortcutAction(action, event) {
+        // 阻止默认行为
+        event.preventDefault();
+        event.stopPropagation();
+        
+        // 获取当前焦点元素
+        const activeElement = document.activeElement;
+        
+        // 检查是否在可编辑元素中
+        if (this.isEditableElement(activeElement)) {
+            this.performEditAction(action, activeElement, event);
+        } else {
+            // 如果没有焦点元素，尝试查找页面中的可编辑元素
+            const editableElements = document.querySelectorAll('input[type="text"], textarea, [contenteditable="true"]');
+            if (editableElements.length > 0) {
+                this.performEditAction(action, editableElements[0], event);
+            } else {
+                this.log(`无法执行 ${action}：没有找到可编辑元素`, 'warning');
+            }
+        }
+    }
+    
+    isEditableElement(element) {
+        if (!element) return false;
+        
+        const tagName = element.tagName.toLowerCase();
+        
+        // 检查是否是输入元素
+        if (tagName === 'input' || tagName === 'textarea') {
+            return !element.disabled && !element.readOnly;
+        }
+        
+        // 检查是否是可编辑的div
+        if (element.contentEditable === 'true') {
+            return true;
+        }
+        
+        return false;
+    }
+    
+    performEditAction(action, element, event) {
+        if (!element) {
+            return;
+        }
+        
+        try {
+            switch (action) {
+                case 'undo':
+                    this.performUndo(element);
+                    break;
+                case 'redo':
+                    this.performRedo(element);
+                    break;
+                default:
+                    return;
+            }
+            
+            this.log(`成功执行操作: ${action}`, 'success');
+            
+            // 阻止默认行为，避免重复执行
+            event.preventDefault();
+            event.stopPropagation();
+            
+        } catch (error) {
+            this.log(`执行操作失败: ${action} - ${error.message}`, 'error');
+        }
+    }
+
+    // 撤销/重做系统的核心方法
+    saveStateBeforeEdit(element) {
+        if (this.isPerformingUndoRedo || !element) {
+            return;
+        }
+
+        const state = this.captureElementState(element);
+        if (state) {
+            // 清空重做栈，因为新的编辑操作会使重做无效
+            this.redoStack = [];
+            
+            // 添加到撤销栈
+            this.undoStack.push(state);
+            
+            // 限制撤销栈大小
+            if (this.undoStack.length > this.maxUndoStackSize) {
+                this.undoStack.shift();
+            }
+            
+            this.log(`保存编辑前状态: ${element.tagName} (组合状态: ${this.isComposing})`, 'debug');
+        }
+    }
+
+    saveStateAfterEdit(element) {
+        // 延迟保存，确保DOM已更新
+        setTimeout(() => {
+            if (this.isPerformingUndoRedo || !element) {
+                return;
+            }
+            
+            // 更新撤销栈中最后一个状态的"after"信息
+            if (this.undoStack.length > 0) {
+                const lastState = this.undoStack[this.undoStack.length - 1];
+                const afterState = this.captureElementState(element);
+                if (afterState) {
+                    lastState.after = afterState.current;
+                    this.log(`保存编辑后状态: ${element.tagName} (组合状态: ${this.isComposing})`, 'debug');
+                }
+            }
+        }, 50);
+    }
+
+    captureElementState(element) {
+        if (!element) return null;
+
+        const tagName = element.tagName.toLowerCase();
+        let state = {
+            element: element,
+            tagName: tagName,
+            timestamp: Date.now()
+        };
+
+        if (tagName === 'input' || tagName === 'textarea') {
+            state.current = {
+                value: element.value,
+                selectionStart: element.selectionStart,
+                selectionEnd: element.selectionEnd
+            };
+        } else if (element.contentEditable === 'true') {
+            state.current = {
+                innerHTML: element.innerHTML,
+                selection: this.saveSelection(element)
+            };
+        } else {
+            return null;
+        }
+
+        return state;
+    }
+
+    saveSelection(element) {
+        const selection = window.getSelection();
+        if (selection.rangeCount === 0) return null;
+
+        const range = selection.getRangeAt(0);
+        return {
+            startContainer: range.startContainer,
+            startOffset: range.startOffset,
+            endContainer: range.endContainer,
+            endOffset: range.endOffset
+        };
+    }
+
+    performUndo(element) {
+        if (this.undoStack.length === 0) {
+            this.log('没有可撤销的操作', 'warning');
+            return;
+        }
+
+        console.log('=== 撤销操作开始 ===');
+        console.log('撤销栈长度:', this.undoStack.length);
+        console.log('重做栈长度:', this.redoStack.length);
+
+        this.isPerformingUndoRedo = true;
+
+        try {
+            const state = this.undoStack.pop();
+            console.log('弹出的状态:', {
+                tagName: state.tagName,
+                hasAfter: !!state.after,
+                current: state.current,
+                after: state.after
+            });
+            
+            // 如果状态有 after 信息，将其保存到重做栈
+            if (state.after) {
+                const redoState = {
+                    element: state.element,
+                    tagName: state.tagName,
+                    timestamp: Date.now(),
+                    current: state.after
+                };
+                this.redoStack.push(redoState);
+                console.log('使用after信息创建重做状态:', state.after);
+            } else {
+                // 如果没有 after 信息，使用当前状态
+                const currentState = this.captureElementState(element);
+                if (currentState) {
+                    this.redoStack.push(currentState);
+                    console.log('使用当前状态创建重做状态:', currentState.current);
+                }
+            }
+
+            // 恢复到之前的状态
+            console.log('恢复到状态:', state.current);
+            this.restoreElementState(element, state);
+            
+            console.log('撤销后撤销栈长度:', this.undoStack.length);
+            console.log('撤销后重做栈长度:', this.redoStack.length);
+            console.log('=== 撤销操作结束 ===');
+            
+            this.log(`撤销操作完成，剩余撤销步数: ${this.undoStack.length}`, 'success');
+        } finally {
+            this.isPerformingUndoRedo = false;
+        }
+    }
+
+    performRedo(element) {
+        if (this.redoStack.length === 0) {
+            this.log('没有可重做的操作', 'warning');
+            return;
+        }
+
+        this.isPerformingUndoRedo = true;
+
+        try {
+            const state = this.redoStack.pop();
+            
+            // 保存当前状态到撤销栈（作为before状态）
+            const currentState = this.captureElementState(element);
+            if (currentState) {
+                // 创建一个新的状态对象，将当前状态作为before，重做状态作为after
+                const undoState = {
+                    element: currentState.element,
+                    tagName: currentState.tagName,
+                    timestamp: currentState.timestamp,
+                    current: currentState.current,
+                    after: state.current
+                };
+                this.undoStack.push(undoState);
+            }
+
+            // 恢复到重做状态
+            this.restoreElementState(element, state);
+            
+            this.log(`重做操作完成，剩余重做步数: ${this.redoStack.length}`, 'success');
+        } finally {
+            this.isPerformingUndoRedo = false;
+        }
+    }
+
+    restoreElementState(element, state) {
+        if (!element || !state || !state.current) return;
+
+        const tagName = element.tagName.toLowerCase();
+
+        if (tagName === 'input' || tagName === 'textarea') {
+            element.value = state.current.value || '';
+            
+            // 恢复光标位置
+            if (typeof state.current.selectionStart === 'number') {
+                element.selectionStart = state.current.selectionStart;
+                element.selectionEnd = state.current.selectionEnd;
+            }
+        } else if (element.contentEditable === 'true') {
+            element.innerHTML = state.current.innerHTML || '';
+            
+            // 恢复选择状态
+            if (state.current.selection) {
+                this.restoreSelection(state.current.selection);
+            }
+        }
+
+        // 触发input事件，通知其他监听器
+        const event = new Event('input', { bubbles: true });
+        element.dispatchEvent(event);
+    }
+
+    restoreSelection(selectionState) {
+        if (!selectionState) return;
+
+        try {
+            const selection = window.getSelection();
+            const range = document.createRange();
+            
+            range.setStart(selectionState.startContainer, selectionState.startOffset);
+            range.setEnd(selectionState.endContainer, selectionState.endOffset);
+            
+            selection.removeAllRanges();
+            selection.addRange(range);
+        } catch (error) {
+            // 选择恢复失败，忽略错误
+            console.warn('恢复选择状态失败:', error);
+        }
+    }
+}
+
+// 创建全局实例
+const bridgeClient = new WebViewBridgeClient();
+
+// 全局函数
+function testConnection() {
+    bridgeClient.sendMessage('test', { 
+        message: 'Hello from WebView!',
+        timestamp: new Date().toISOString()
+    });
+}
+
+function sendPing() {
+    bridgeClient.sendMessage('ping', {
+        timestamp: Date.now()
+    });
+}
+
+function getSystemInfo() {
+    bridgeClient.sendMessage('getSystemInfo');
+}
+
+function sendCustomMessage() {
+    const methodInput = document.getElementById('customMethod');
+    const paramsInput = document.getElementById('customParams');
+    
+    const method = methodInput ? methodInput.value : 'customMethod';
+    let params = {};
+    
+    if (paramsInput && paramsInput.value) {
+        try {
+            params = JSON.parse(paramsInput.value);
+        } catch (error) {
+            bridgeClient.log('参数解析失败: ' + error.message, 'error');
+            return;
+        }
+    }
+    
+    bridgeClient.sendMessage(method, params);
+    
+    // 清空输入框
+    if (methodInput) methodInput.value = '';
+    if (paramsInput) paramsInput.value = '';
+}
+
+function clearInputs() {
+    document.querySelectorAll('input[type="text"], textarea').forEach(input => input.value = '');
+}
+
+function saveData() {
+    const data = {
+        timestamp: new Date().toISOString(),
+        inputs: {}
+    };
+    
+    document.querySelectorAll('input[type="text"], textarea').forEach((input, index) => {
+        data.inputs[`input_${index}`] = input.value;
+    });
+    
+    bridgeClient.sendMessage('saveData', data);
+}
+
+function loadData() {
+    bridgeClient.sendMessage('loadData');
+}
+
+function deleteData() {
+    bridgeClient.sendMessage('deleteData');
+}
+
+function clearLog() {
+    bridgeClient.clearLog();
+}
+
+// 暴露到全局作用域
+window.WebViewBridgeClient = bridgeClient;
+    </script>
+</body>
+</html>
